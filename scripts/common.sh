@@ -342,7 +342,11 @@ overflow_check_val()
     done
 
     omax=$(cat ${attr})
-    if [ ${omax} -ne ${max} -a "${omax}" != "${overflow}" ]
+    # The returned value may be lower than the written value.
+    # That may mean it was truncated. That does not automatically
+    # mean that there was an overflow. Assume overflow if the
+    # returned value is less than half than the written value.
+    if [ ${omax} -ne ${max} -a "${omax}" -lt "$((overflow / 2))" ]
     then
 	pr_err "$(basename ${attr}): Suspected overflow: [max=${max}, read ${omax}, written ${overflow}]"
 	return 1
