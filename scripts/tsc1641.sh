@@ -10,8 +10,8 @@ dir=$(dirname $0)
 . ${dir}/common.sh
 
 regs_tsc1641=(
-	003f 0253 0dc0 0053 0250 0033 0000 0000
-	01f4 0000 0000 0000 0000 0000 0000 0000
+	3f00 5302 c00d 5300 5002 3300 0000 0000
+	f401 0000 0000 0000 0000 0000 0000 0000
 	0000 0000 0000 0000 0000 0000 0000 0000
 	0000 0000 0000 0000 0000 0000 0000 0000
 	0000 0000 0000 0000 0000 0000 0000 0000
@@ -41,25 +41,25 @@ regs_tsc1641=(
 	0000 0000 0000 0000 0000 0000 0000 0000
 	0000 0000 0000 0000 0000 0000 0000 0000
 	0000 0000 0000 0000 0000 0000 0000 0000
-	0000 0000 0000 0000 0000 0000 0006 1000
+	0000 0000 0000 0000 0000 0000 0600 0010
 )
 
 attrs_tsc1641=(name
-	curr1_crit curr1_crit_alarm curr1_input curr1_lcrit curr1_lcrit_alarm
-	in0_crit in0_crit_alarm in0_input in0_lcrit in0_lcrit_alarm
-	power1_crit power1_crit_alarm power1_input
+	curr1_input curr1_max curr1_max_alarm curr1_min curr1_min_alarm
+	in0_input in0_max in0_max_alarm in0_min in0_min_alarm
+	power1_input power1_max power1_max_alarm
 	shunt_resistor
-	temp1_crit temp1_crit_alarm temp1_input
+	temp1_input temp1_max temp1_max_alarm
 	update_interval
 )
 
 vals_tsc1641=(
 	tsc1641
-	0 0 51205 0 0
-	0 0 98330 0 0
-	0 0 531200000
+	1480 0 0 0 0
+	7040 0 0 0 0
+	2075000 0 0
 	1000
-	0 0 6528000
+	25500 0 0
 	1
 )
 
@@ -67,9 +67,6 @@ permissions_tsc1641=(
 	"-r--r--r--"
 	"-rw-r--r--"
 	"-r--r--r--"
-	"-r--r--r--"
-	"-rw-r--r--"
-	"-r--r--r--"
 	"-rw-r--r--"
 	"-r--r--r--"
 	"-r--r--r--"
@@ -79,11 +76,13 @@ permissions_tsc1641=(
 	"-r--r--r--"
 	"-r--r--r--"
 	"-rw-r--r--"
-	"-rw-r--r--"
-	"-r--r--r--"
 	"-r--r--r--"
 	"-rw-r--r--"
-)
+	"-r--r--r--"
+	"-rw-r--r--"
+	"-r--r--r--"
+	"-rw-r--r--"
+	)
 
 runtest()
 {
@@ -116,25 +115,25 @@ runtest()
     dotest attrs[@] vals[@]
     rv=$?
 
-    check_range -r -q -d 1 ${verbose} "curr1_lcrit"
+    check_range -r -q -d 1 ${verbose} "curr1_min"
     rv=$(($? + rv))
 
-    check_range -r -q -d 1 ${verbose} "curr1_crit"
+    check_range -r -q -d 1 ${verbose} "curr1_max"
     rv=$(($? + rv))
 
-    check_range -r -q -d 0 ${verbose} "in0_lcrit"
+    check_range -r -q -d 0 ${verbose} "in0_min"
     rv=$(($? + rv))
 
-    check_range -r -q -d 0 ${verbose} "in0_crit"
+    check_range -r -q -d 0 ${verbose} "in0_max"
     rv=$(($? + rv))
 
-    check_range -r -q -d 0 ${verbose} "power1_crit"
+    check_range -r -q -d 12500 ${verbose} "power1_max"
     rv=$(($? + rv))
 
-    check_range -r -q -d 250 ${verbose} "temp1_crit"
+    check_range -r -q -d 250 ${verbose} "temp1_max"
     rv=$(($? + rv))
 
-    check_range -r -q -d 0 ${verbose} "shunt_resistor"
+    check_range -r -q -d 4 ${verbose} "shunt_resistor"
     rv=$(($? + rv))
 
     check_range -r -q -d 8 ${verbose} "update_interval"
