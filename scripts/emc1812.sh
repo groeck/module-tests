@@ -26,28 +26,18 @@ regs_emc1812=(
 )
 
 attrs_emc1812=(name
-	temp1_crit temp1_crit_alarm temp1_crit_hyst
-	temp1_input
-	temp1_label
-	temp1_max temp1_max_alarm temp1_max_hyst
-	temp1_min temp1_min_alarm temp1_min_hyst
-	temp2_crit temp2_crit_alarm temp2_crit_hyst temp2_fault
-	temp2_input
-	temp2_max temp2_max_alarm temp2_max_hyst
-	temp2_min temp2_min_alarm temp2_min_hyst
+	temp1_crit temp1_crit_alarm temp1_crit_hyst temp1_input
+	temp1_max temp1_max_alarm temp1_max_hyst temp1_min temp1_min_alarm temp1_min_hyst
+	temp2_crit temp2_crit_alarm temp2_crit_hyst temp2_fault temp2_input
+	temp2_max temp2_max_alarm temp2_max_hyst temp2_min temp2_min_alarm temp2_min_hyst
 	update_interval
 )
 
 vals_emc1812=(emc1812
-	6000 0 -4000
-	-64000
-	internal_diode
-	6000 0 -4000
-	137000 0 147000
-	4294903296 0 4294893296 0
-	-64000
-	6000 0 -4000
-	137000 0 147000
+	6000 0 -4000 -64000
+	6000 0 -4000 137000 0 147000
+	-64000 0 -64000 0 -64000
+	6000 0 -4000 137000 0 147000
 	250
 )
 
@@ -67,6 +57,7 @@ permissions_emc1812=(
 	"-rw-r--r--"
 	"-r--r--r--"
 	"-rw-r--r--"
+	"-r--r--r--"
 	"-r--r--r--"
 	"-r--r--r--"
 	"-rw-r--r--"
@@ -188,8 +179,8 @@ runtest()
 
     cd ${basedir}
 
-    # grep . * 2>/dev/null
-    # ls -l
+    grep . * 2>/dev/null
+    ls -l
 
     dotest attrs[@] vals[@] permissions[@]
     rv=$?
