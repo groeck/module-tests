@@ -52,8 +52,8 @@ attrs_ds75=(name temp1_input temp1_max temp1_max_hyst update_interval)
 vals_ds75=(ds75 28375 80000 75000 600)
 
 regs_as6200=(
-	7f1c c010 004b 0050 0050 0050 0050 0050
-	0050 0050 0050 0050 0050 0050 0050 0050
+	d018 a040 004b 0050 0000 0000 0000 0000
+	0000 0000 0000 0000 0000 0000 0000 0000
 )
 
 attrs_as6200=(name temp1_alarm temp1_input temp1_max temp1_max_hyst update_interval)
