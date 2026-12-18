@@ -14,7 +14,7 @@
 #include <unistd.h>
 #include <errno.h>
 
-main(int argc, char **argv)
+int main(int argc, char **argv)
 {
 	int fd;
 	char buf[128];
