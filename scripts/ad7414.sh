@@ -1,47 +1,80 @@
 #!/bin/bash
 
+i2c_addr=0x48
+chip=ad7414
+
 dir=$(dirname $0)
 . ${dir}/common.sh
 
-modprobe -r i2c-stub 2>/dev/null
-modprobe i2c-stub chip_addr=0x3f
-if [ $? -ne 0 ]
-then
-	echo must be root
-	exit 1
-fi
+load_i2c_stub ${i2c_addr}
 
-adapter=$(grep "SMBus stub driver" /sys/class/i2c-adapter/*/name | cut -f1 -d: | cut -f5 -d/ | cut -f2 -d-)
+# The temperature register is big-endian on the chip; i2cset writes words
+# little-endian. Bits 4 and 3 of the temperature register are the THIGH and
+# TLOW alarm flags.
+i2cset -f -y ${i2c_adapter} ${i2c_addr} 0x00 0x402e w	# temperature 46.25 C (0x2e40)
+i2cset -f -y ${i2c_adapter} ${i2c_addr} 0x01 0x00 b	# configuration
+i2cset -f -y ${i2c_adapter} ${i2c_addr} 0x02 0x50 b	# THIGH 80 C
+i2cset -f -y ${i2c_adapter} ${i2c_addr} 0x03 0x10 b	# TLOW 16 C
 
-i2cset -f -y ${adapter} 0x3f 0x0 0x402e w
-i2cset -f -y ${adapter} 0x3f 0x1 0x00 b
-i2cset -f -y ${adapter} 0x3f 0x2 0x64 b
-i2cset -f -y ${adapter} 0x3f 0x3 0x10 b
+do_instantiate ${chip} ${i2c_addr} 2>/dev/null
 
-echo ad7414 0x3f > /sys/class/i2c-adapter/i2c-${adapter}/new_device
+getbasedir ${i2c_addr}
 
-base=$(getbase ${adapter} 003f)
-if [ "${base}" = "" -o ! -d "${base}" ]
-then
-	echo fail: No hwmon device
-	exit 1
-fi
-
-cd ${base}
+cd ${basedir}
 
 attrs=(name temp1_input temp1_max temp1_max_alarm temp1_min temp1_min_alarm)
-vals=(ad7414 46250 100000 0 16000 0)
+vals=(ad7414 46250 80000 0 16000 0)
+permissions=(
+	"-r--r--r--"
+	"-r--r--r--"
+	"-rw-r--r--"
+	"-r--r--r--"
+	"-rw-r--r--"
+	"-r--r--r--"
+)
 
-rv=0
-dotest attrs[@] vals[@]
+dotest attrs[@] vals[@] permissions[@]
 rv=$?
 
-check_range -b ${base} -d 500 -s 100 -q temp1_max
-rv=$((${rv} + $?))
-check_range -b ${base} -d 500 -s 100 -q temp1_min
-rv=$((${rv} + $?))
+# The driver caches register values for 1.5 seconds, so wait before
+# reading back after changing a register behind its back.
+check_cached()
+{
+	local regval="$1"
+	local attr="$2"
+	local expect="$3"
+	local val
+
+	i2cset -f -y ${i2c_adapter} ${i2c_addr} 0x00 ${regval} w
+	sleep 2
+	val="$(cat ${attr})"
+	if [ "${val}" != "${expect}" ]; then
+		pr_err "${attr}: temperature register ${regval}, read ${val}, expected ${expect}"
+		return 1
+	fi
+	return 0
+}
+
+check_cached 0x502e temp1_max_alarm 1		# 0x2e50: THIGH flag
+rv=$(($? + rv))
+check_cached 0x502e temp1_min_alarm 0
+rv=$(($? + rv))
+check_cached 0x482e temp1_min_alarm 1		# 0x2e48: TLOW flag
+rv=$(($? + rv))
+check_cached 0x482e temp1_max_alarm 0
+rv=$(($? + rv))
+check_cached 0x00f6 temp1_input -10000		# 0xf600: -10 C
+rv=$(($? + rv))
+check_cached 0x402e temp1_input 46250
+rv=$(($? + rv))
+
+# Limits are written in 1 C steps, rounded to the nearest degree.
+check_range -b ${basedir} -d 500 -s 100 -r -q temp1_max
+rv=$(($? + rv))
+check_range -b ${basedir} -d 500 -s 100 -r -q temp1_min
+rv=$(($? + rv))
 
 modprobe -r i2c-stub 2>/dev/null
-modprobe -r ad7414
+modprobe -r ${chip}
 
 exit ${rv}
