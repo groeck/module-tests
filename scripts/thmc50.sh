@@ -106,6 +106,16 @@ rv=$?
 check_limits 2
 rv=$((rv + $?))
 
+# Reading pwm1_mode must not read the chip, since that clears the alarms. If
+# it did, temp1_input would be served from the cache.
+sleep 1.5
+cat pwm1_mode >/dev/null
+i2cset -f -y ${i2c_adapter} ${i2c_addr} 0x27 0x22 b
+if [ "$(cat temp1_input)" -ne 34000 ]; then
+	pr_err "pwm1_mode: reading it updated the register cache"
+	rv=$((rv + 1))
+fi
+
 check_status 0x01 temp1_alarm
 rv=$((rv + $?))
 check_status 0x20 temp2_alarm
