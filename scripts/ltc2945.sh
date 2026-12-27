@@ -100,6 +100,15 @@ do
 done
 i2cset -f -y ${i2c_adapter} ${i2c_addr} 0x00 0x05 b
 
+# Limits are limited to 32 bits
+for a in in1_max in2_max curr1_max power1_max
+do
+	if writeattr ${a} 5000000000; then
+		pr_err "${a}: write of 5000000000 succeeded"
+		rv=$((rv + 1))
+	fi
+done
+
 # Resetting the history sets the minimum to full scale and the maximum to 0
 check_history()
 {
