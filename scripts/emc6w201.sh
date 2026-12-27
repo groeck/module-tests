@@ -1,17 +1,12 @@
 #!/bin/bash
 
+i2c_addr=0x2c
+chip=emc6w201
+
 dir=$(dirname $0)
 . ${dir}/common.sh
 
-modprobe -r i2c-stub 2>/dev/null
-modprobe i2c-stub chip_addr=0x2c >/dev/null 2>&1
-if [ $? -ne 0 ]
-then
-	echo must be root
-	exit 1
-fi
-
-adapter=$(grep "SMBus stub driver" /sys/class/i2c-adapter/*/name | cut -f1 -d: | cut -f5 -d/ | cut -f2 -d-)
+load_i2c_stub ${i2c_addr}
 
 regs=(00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 	00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
@@ -30,23 +25,14 @@ regs=(00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 	00 0a a0 2a e6 00 40 00 18 00 00 00 00 00 00 00
 	00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00)
 
-i=0
-while [ $i -lt ${#regs[*]} ]
-do
-	i2cset -f -y ${adapter} 0x2c $i 0x${regs[$i]} b
-	i=$(($i + 1))
-done
+install_regs ${i2c_adapter} ${i2c_addr} regs[@] b
 
-echo emc6w201 0x2c > /sys/class/i2c-adapter/i2c-${adapter}/new_device
+# may be auto-detected
+do_instantiate ${chip} ${i2c_addr} 2>/dev/null
 
-base=$(getbase ${adapter} 002c)
-if [ "${base}" = "" -o ! -d "${base}" ]
-then
-	echo fail: No hwmon device
-	exit 1
-fi
+getbasedir ${i2c_addr}
 
-cd ${base}
+cd ${basedir}
 
 attrs=(name fan1_input fan1_min fan2_input fan2_min fan3_input
 	fan3_min fan4_input fan4_min fan5_input fan5_min
@@ -62,33 +48,41 @@ vals=(emc6w201 1614 300 0 300 2153 200 0 82 0 82 1822 1979 1640 1257 1703 781 33
 	0 88000 -127000 0 60000 -127000 0 55000 -127000 48000 75000 -127000
 	44000 80000 -127000)
 
-rv=0
 dotest attrs[@] vals[@]
 rv=$?
 
+# Every check waits for the register cache to expire many times. The limits
+# are independent of each other, so check them in parallel.
+pids=()
 for t in $(seq 1 6)
 do
-	check_range -b ${base} -d 500 -r -q -w 2 temp${t}_min
-	rv=$(($? + ${rv}))
-	check_range -b ${base} -d 500 -r -q -w 2 temp${t}_max
-	rv=$(($? + ${rv}))
+	check_range -b ${basedir} -d 500 -r -q -w 2 temp${t}_min &
+	pids+=($!)
+	check_range -b ${basedir} -d 500 -r -q -w 2 temp${t}_max &
+	pids+=($!)
 done
 
 for i in $(seq 0 5)
 do
-	check_range -b ${base} -d 13 -r -q -w 2 "in${i}_min"
-	rv=$(($? + ${rv}))
-	check_range -b ${base} -d 13 -r -q -w 2 "in${i}_max"
-	rv=$(($? + ${rv}))
+	check_range -b ${basedir} -d 13 -r -q -w 2 "in${i}_min" &
+	pids+=($!)
+	check_range -b ${basedir} -d 13 -r -q -w 2 "in${i}_max" &
+	pids+=($!)
 done
 
 for f in $(seq 1 5)
 do
-	check_range -b ${base} -l 0 -u 10000 -d 9 -r -q -w 2 "fan${f}_min"
-	rv=$(($? + ${rv}))
+	check_range -b ${basedir} -R "0 100 1000 5000 10000 : -1" -r -q "fan${f}_min" &
+	pids+=($!)
+done
+
+for p in ${pids[@]}
+do
+	wait $p
+	rv=$((rv + $?))
 done
 
 modprobe -r i2c-stub 2>/dev/null
-modprobe -r emc6w201
+modprobe -r ${chip}
 
 exit ${rv}

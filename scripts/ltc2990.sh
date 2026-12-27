@@ -124,7 +124,6 @@ runtest()
     rv=$?
 
     modprobe -r i2c-stub 2>/dev/null
-    modprobe -r ltc2990
 
     return ${rv}
 }
@@ -133,18 +132,20 @@ rv=0
 runtest ltc2990 regs_ltc2990_m0[@] attrs_ltc2990_m0[@] vals_ltc2990_m0[@] permissions_ltc2990_m0[@]
 rv=$?
 runtest ltc2990 regs_ltc2990_m1[@] attrs_ltc2990_m1[@] vals_ltc2990_m1[@] permissions_ltc2990_m1[@]
-rv+=$((rv + $?))
+rv=$((rv + $?))
 runtest ltc2990 regs_ltc2990_m2[@] attrs_ltc2990_m2[@] vals_ltc2990_m2[@] permissions_ltc2990_m2[@]
-rv+=$((rv + $?))
+rv=$((rv + $?))
 runtest ltc2990 regs_ltc2990_m3[@] attrs_ltc2990_m3[@] vals_ltc2990_m3[@] permissions_ltc2990_m3[@]
-rv+=$((rv + $?))
+rv=$((rv + $?))
 runtest ltc2990 regs_ltc2990_m4[@] attrs_ltc2990_m4[@] vals_ltc2990_m4[@] permissions_ltc2990_m4[@]
-rv+=$((rv + $?))
+rv=$((rv + $?))
 runtest ltc2990 regs_ltc2990_m5[@] attrs_ltc2990_m5[@] vals_ltc2990_m5[@] permissions_ltc2990_m5[@]
-rv+=$((rv + $?))
+rv=$((rv + $?))
 runtest ltc2990 regs_ltc2990_m6[@] attrs_ltc2990_m6[@] vals_ltc2990_m6[@] permissions_ltc2990_m6[@]
-rv+=$((rv + $?))
+rv=$((rv + $?))
 runtest ltc2990 regs_ltc2990_m7[@] attrs_ltc2990_m7[@] vals_ltc2990_m7[@] permissions_ltc2990_m7[@]
-rv+=$((rv + $?))
+rv=$((rv + $?))
+
+modprobe -r ltc2990
 
 exit ${rv}
