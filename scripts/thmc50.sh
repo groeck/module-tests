@@ -1,53 +1,92 @@
 #!/bin/bash
 
-i2c_addr=2e
+i2c_addr=0x2e
 
 dir=$(dirname $0)
 . ${dir}/common.sh
 
-modprobe -r i2c-stub 2>/dev/null
-modprobe i2c-stub chip_addr=0x${i2c_addr}
-if [ $? -ne 0 ]
-then
-	echo must be root
-	exit 1
-fi
+load_i2c_stub ${i2c_addr}
 
-adapter=$(grep "SMBus stub driver" /sys/class/i2c-adapter/*/name | cut -f1 -d: | cut -f5 -d/ | cut -f2 -d-)
+# Check limits and pwm1 of a chip with $1 temperature channels
+check_limits()
+{
+	local rv=0
+	local t
 
-i2cset -f -y ${adapter} 0x${i2c_addr} 0x13 0x4e b
-i2cset -f -y ${adapter} 0x${i2c_addr} 0x14 0x4e b
-i2cset -f -y ${adapter} 0x${i2c_addr} 0x15 0x00 b
-i2cset -f -y ${adapter} 0x${i2c_addr} 0x17 0x64 b
-i2cset -f -y ${adapter} 0x${i2c_addr} 0x18 0x64 b
-i2cset -f -y ${adapter} 0x${i2c_addr} 0x19 0x00 b
-i2cset -f -y ${adapter} 0x${i2c_addr} 0x20 0x20 b
-i2cset -f -y ${adapter} 0x${i2c_addr} 0x26 0x27 b
-i2cset -f -y ${adapter} 0x${i2c_addr} 0x27 0x37 b
-i2cset -f -y ${adapter} 0x${i2c_addr} 0x2b 0x35 b
-i2cset -f -y ${adapter} 0x${i2c_addr} 0x2c 0x81 b
-i2cset -f -y ${adapter} 0x${i2c_addr} 0x37 0x35 b
-i2cset -f -y ${adapter} 0x${i2c_addr} 0x38 0x81 b
-i2cset -f -y ${adapter} 0x${i2c_addr} 0x39 0x35 b
-i2cset -f -y ${adapter} 0x${i2c_addr} 0x3a 0x81 b
-i2cset -f -y ${adapter} 0x${i2c_addr} 0x3e 0x49 b
-i2cset -f -y ${adapter} 0x${i2c_addr} 0x3f 0xd2 b
-i2cset -f -y ${adapter} 0x${i2c_addr} 0x40 0x2b b
-i2cset -f -y ${adapter} 0x${i2c_addr} 0x41 0x10 b
-i2cset -f -y ${adapter} 0x${i2c_addr} 0x43 0x96 b
-i2cset -f -y ${adapter} 0x${i2c_addr} 0x4b 0x00 b
-i2cset -f -y ${adapter} 0x${i2c_addr} 0x4c 0x02 b
+	for t in $(seq 1 $1)
+	do
+		check_range -b ${basedir} -d 1000 -r -q temp${t}_min
+		rv=$((rv + $?))
+		check_range -b ${basedir} -d 1000 -r -q temp${t}_max
+		rv=$((rv + $?))
+	done
 
-echo thmc50 0x${i2c_addr} > /sys/class/i2c-adapter/i2c-${adapter}/new_device 2>/dev/null
+	check_range -b ${basedir} -l 0 -d 0 -r -q pwm1
+	rv=$((rv + $?))
 
-base=$(getbase ${adapter} 00${i2c_addr})
-if [ "${base}" = "" -o ! -d "${base}" ]
-then
-	echo fail: No hwmon device
-	exit 1
-fi
+	# Writing pwm1 also switches the fan on or off (configuration bit 5).
+	writeattr pwm1 0
+	if [ $(($(i2cget -f -y ${i2c_adapter} ${i2c_addr} 0x40 b) & 0x20)) -ne 0 ]; then
+		pr_err "pwm1: fan not switched off after writing 0"
+		rv=$((rv + 1))
+	fi
+	writeattr pwm1 100
+	if [ $(($(i2cget -f -y ${i2c_adapter} ${i2c_addr} 0x40 b) & 0x20)) -eq 0 ]; then
+		pr_err "pwm1: fan not switched on after writing 100"
+		rv=$((rv + 1))
+	fi
 
-cd ${base}
+	return ${rv}
+}
+
+# Check alarm and fault attributes: <status> <attributes which must be 1>
+check_status()
+{
+	local status=$1
+	local attr
+	local expect
+	local rv=0
+
+	shift
+	i2cset -f -y ${i2c_adapter} ${i2c_addr} 0x41 ${status} b
+	sleep 1.5	# THMC50 values are cached for 1.2 seconds
+	for attr in temp*_alarm temp*_fault
+	do
+		expect=0
+		containsElement ${attr} "$@" && expect=1
+		if [ "$(cat ${attr})" -ne ${expect} ]; then
+			pr_err "${attr}: read $(cat ${attr}), expected ${expect} (status ${status})"
+			rv=$((rv + 1))
+		fi
+	done
+	return ${rv}
+}
+
+i2cset -f -y ${i2c_adapter} ${i2c_addr} 0x13 0x4e b
+i2cset -f -y ${i2c_adapter} ${i2c_addr} 0x14 0x4e b
+i2cset -f -y ${i2c_adapter} ${i2c_addr} 0x17 0x64 b
+i2cset -f -y ${i2c_adapter} ${i2c_addr} 0x18 0x64 b
+i2cset -f -y ${i2c_adapter} ${i2c_addr} 0x19 0x00 b
+i2cset -f -y ${i2c_adapter} ${i2c_addr} 0x20 0x20 b
+i2cset -f -y ${i2c_adapter} ${i2c_addr} 0x26 0x27 b
+i2cset -f -y ${i2c_adapter} ${i2c_addr} 0x27 0x37 b
+i2cset -f -y ${i2c_adapter} ${i2c_addr} 0x2b 0x35 b
+i2cset -f -y ${i2c_adapter} ${i2c_addr} 0x2c 0x81 b
+i2cset -f -y ${i2c_adapter} ${i2c_addr} 0x37 0x35 b
+i2cset -f -y ${i2c_adapter} ${i2c_addr} 0x38 0x81 b
+i2cset -f -y ${i2c_adapter} ${i2c_addr} 0x39 0x35 b
+i2cset -f -y ${i2c_adapter} ${i2c_addr} 0x3a 0x81 b
+i2cset -f -y ${i2c_adapter} ${i2c_addr} 0x3e 0x49 b
+i2cset -f -y ${i2c_adapter} ${i2c_addr} 0x3f 0xd2 b
+i2cset -f -y ${i2c_adapter} ${i2c_addr} 0x40 0x2b b
+i2cset -f -y ${i2c_adapter} ${i2c_addr} 0x41 0x10 b
+
+# may be auto-detected
+do_instantiate thmc50 ${i2c_addr} 2>/dev/null
+
+getbasedir ${i2c_addr}
+
+cd ${basedir}
 
 attrs=(name pwm1 pwm1_mode
 	temp1_alarm temp1_crit temp1_input temp1_max temp1_min
@@ -56,26 +95,25 @@ attrs=(name pwm1 pwm1_mode
 
 vals=(thmc50 1 0 0 78000 55000 53000 -127000 0 78000 0 39000 53000 -127000)
 
-dotest attrs[@] vals[@]
+permissions=("-r--r--r--" "-rw-r--r--" "-r--r--r--"
+	"-r--r--r--" "-r--r--r--" "-r--r--r--" "-rw-r--r--" "-rw-r--r--"
+	"-r--r--r--" "-r--r--r--" "-r--r--r--" "-r--r--r--" "-rw-r--r--" "-rw-r--r--"
+	)
+
+dotest attrs[@] vals[@] permissions[@]
 rv=$?
 
-for t in $(seq 1 2)
-do
-	check_range -b ${base} -d 1000 -r -q temp${t}_min
-	rv=$(($? + ${rv}))
-	check_range -b ${base} -d 1000 -r -q temp${t}_max
-	rv=$(($? + ${rv}))
-done
+check_limits 2
+rv=$((rv + $?))
 
-check_range -b ${base} -l 0 -u 255 -d 0 -r -q pwm1
-rv=$(($? + ${rv}))
+check_status 0x01 temp1_alarm
+rv=$((rv + $?))
+check_status 0x20 temp2_alarm
+rv=$((rv + $?))
+check_status 0x80 temp2_fault
+rv=$((rv + $?))
 
-if [ ${rv} -ne 0 ]
-then
-	exit ${rv}
-fi
-
-echo 0x${i2c_addr} > /sys/class/i2c-adapter/i2c-${adapter}/delete_device 2>/dev/null
+do_remove ${i2c_addr}
 
 # Now test with adm1022 register set
 
@@ -97,46 +135,31 @@ regs=(ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
 	ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
 )
 
-i=0
-while [ $i -lt ${#regs[*]} ]
-do
-	i2cset -f -y ${adapter} 0x${i2c_addr} $i 0x${regs[$i]} b
-	i=$(($i + 1))
-done
+install_regs ${i2c_adapter} ${i2c_addr} regs[@] b
 
-echo adm1022 0x${i2c_addr} > /sys/class/i2c-adapter/i2c-${adapter}/new_device 2>/dev/null
+do_instantiate adm1022 ${i2c_addr} 2>/dev/null
 
-base=$(getbase ${adapter} 00${i2c_addr})
-if [ "${base}" = "" -o ! -d "${base}" ]
-then
-	echo fail: No hwmon device
-	exit 1
-fi
+getbasedir ${i2c_addr}
 
-cd ${base}
+cd ${basedir}
 
-attrs=(name pwm1 pwm1_mode
-	temp1_alarm temp1_crit temp1_input temp1_max temp1_min
-	temp2_alarm temp2_crit temp2_fault temp2_input temp2_max temp2_min
-	temp3_alarm temp3_crit temp3_fault temp3_input temp3_max temp3_min
-	)
+attrs+=(temp3_alarm temp3_crit temp3_fault temp3_input temp3_max temp3_min)
 
 vals=(adm1022 1 0 0 90000 37000 127000 -128000 0 90000 0 32000 127000 0 0 90000 0
 	33000 127000 0)
 
-dotest attrs[@] vals[@]
-rv=$?
+permissions+=("-r--r--r--" "-r--r--r--" "-r--r--r--" "-r--r--r--" "-rw-r--r--" "-rw-r--r--")
 
-for t in $(seq 1 3)
-do
-	check_range -b ${base} -d 1000 -r -q temp${t}_min
-	rv=$(($? + ${rv}))
-	check_range -b ${base} -d 1000 -r -q temp${t}_max
-	rv=$(($? + ${rv}))
-done
+dotest attrs[@] vals[@] permissions[@]
+rv=$((rv + $?))
 
-check_range -b ${base} -l 0 -u 255 -d 0 -r -q pwm1
-rv=$(($? + ${rv}))
+check_limits 3
+rv=$((rv + $?))
+
+check_status 0x02 temp3_alarm
+rv=$((rv + $?))
+check_status 0x04 temp3_fault
+rv=$((rv + $?))
 
 modprobe -r i2c-stub 2>/dev/null
 modprobe -r thmc50
